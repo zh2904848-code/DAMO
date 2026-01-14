@@ -2,7 +2,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Package, Sparkles, Layers, LayoutTemplate as LayoutIcon, Image as ImageIcon, Wand2, Fingerprint, Globe, Search, ExternalLink, Zap, BrainCircuit, Loader2, MonitorPlay, Plus, ArrowDownCircle, Type, ToggleLeft, ToggleRight, Check, Sofa, Users, Palette, Heart, Target, X, Bot, Cpu, BookOpen, Maximize2, History, Save, Trash2, Clock, RotateCcw, AlertTriangle, Scan, ChevronRight, Play, Database, FolderOpen, Tag, ChevronLeft, Link as LinkIcon, ChevronUp, ChevronDown, Copy, Ban, RefreshCw, Square, RectangleHorizontal, RectangleVertical, Smartphone, Monitor, ZoomIn, ZoomOut, Ruler, MapPin, Lightbulb, Sun, Maximize, Scissors, Wind, Code, Contrast, Focus, LayoutGrid, Frame, Compass, ShieldCheck, Activity, Box, Gem, Droplets, Terminal, MousePointer2, Flame, Command, Hash, MonitorSmartphone, MousePointer, ArrowUpRight, Camera, Grid, FileText, ExternalLink as ExtIcon, Brain, Workflow, Dna, Info, Star, Crown, Cable, ShieldAlert } from 'lucide-react';
 import { ProductContext, ListingImageConcept, WebSource, FeatureItem, ProjectHistoryItem, LayoutTemplate, LibraryAsset, ReferenceImage, ProductInfoState, VisualSettingsState, VariantProfile, StrategyManifesto } from './types';
-import { generateListingStrategy, generateConceptImage, analyzeImageStyle, analyzeBrandStyle, mineSingleFeature, auditGeneratedImage, regenerateSingleConceptStrategy, recommendSmartFont, extractVisualFeatures, forkConceptWithVariant, batchCreateVariantConcepts, generateMoodboardImage } from './services/geminiService';
+import { generateListingStrategy, generateConceptImage, analyzeImageStyle, analyzeBrandStyle, mineSingleFeature, auditGeneratedImage, regenerateSingleConceptStrategy, extractVisualFeatures, forkConceptWithVariant, batchCreateVariantConcepts, generateMoodboardImage, upscaleConceptImage, regenerateCopyOption } from './services/geminiService';
 import { storageService } from './services/storageService';
 import { ConceptCard } from './components/ConceptCard';
 import { LayoutPreview, COMMON_LAYOUTS } from './components/LayoutPreview';
@@ -10,8 +10,9 @@ import { LayoutSelector } from './components/LayoutSelector';
 import { CustomSelect } from './components/CustomSelect';
 import { AssetLibrary } from './components/AssetLibrary';
 import { VariantManager } from './components/VariantManager';
+import { APlusDesigner, APlusDesignerRef } from './components/APlusDesigner';
 import { StoreProvider, useProductInfo, useVisualSettings, useGeneration, INITIAL_PRODUCT_INFO, INITIAL_VISUAL_SETTINGS } from './contexts';
-import { TYPOGRAPHY_OPTIONS, STRUCTURAL_TAGS, CORE_VALUES, AESTHETICS } from './constants';
+import { STRUCTURAL_TAGS, CORE_VALUES, AESTHETICS, CATEGORY_HIERARCHY, HOUSING_TYPES } from './constants';
 
 // --- STRATEGY MANIFESTO MODAL COMPONENT ---
 const StrategicManifestoModal: React.FC<{ manifesto: StrategyManifesto, onClose: () => void, product: ProductContext }> = ({ manifesto, onClose, product }) => {
@@ -518,16 +519,6 @@ const VisualDNADetailView: React.FC<{ rawText: string, onClose: () => void, isAn
 };
 
 // --- CONSTANTS ---
-const CATEGORY_HIERARCHY: Record<string, string[]> = {
-  "家具 (Furniture)": ["客厅: 沙发 / Couch", "客厅: 电视柜 / TV Stand", "客厅: 茶几 / Coffee Table", "卧室: 斗柜 / Chest of Drawers", "卧室: 化妆柜 / Vanity Table", "卧室: 床头柜 / Nightstand", "收纳: 收纳篮 / Storage Baskets"],
-  "家纺与软装 (Home Textiles)": ["室内沙发套 (Indoor Sofa Slipcovers)", "床品 (Bedding)", "地毯 (Rugs)"],
-  "健康与个护 (Health & Personal Care)": ["冷热疗法: 冷敷包 (Cold Packs)", "冷热疗法: 冷热两用包 (Hot & Cold Packs)", "眼部护理: 冰敷眼罩 (Eye Masks)", "护具支持: 护具/护膝 (Braces & Supports)", "睡眠辅助: 睡眠眼罩 (Sleep Masks)"],
-  "玩具与游戏 (Toys & Games)": ["桌面游戏: 棋盘游戏 (Board Games)", "传统游戏: 象棋/国际象棋 (Chess & Traditional Games)", "旅行: 便携棋牌 (Travel Games)"],
-  "宠物用品 (Pet Supplies)": ["出行: 宠物背包 (Pet Carrier)", "出行: 车载垫 (Car Seat Cover)", "喂食: 喂食器 (Pet Feeder)", "家具: 猫爬架 (Cat Tree)"],
-  "庭院与花园 (Patio & Garden)": ["泳池维护: 清洗机 (Pool Cleaner)", "户外家具: 庭院桌椅 (Patio Furniture)", "防护罩: 户外家具罩 (Outdoor Furniture Covers)"],
-  "3C电子 with 科技 (Electronics)": ["智能配件 (Smart Accessories)", "办公电子 (Home Office)"],
-  "箱包 (Luggage & Bags)": ["旅行: 行李箱 (Travel Luggage)", "日常: 双肩包/手袋 (Daily Bags)"]
-};
 
 const MARKETPLACE_OPTIONS = [
     { value: 'US', label: '🇺🇸 美国站 (Amazon.com)', description: '高冲击力、直接、现代美式风格' },
@@ -655,8 +646,7 @@ const MainContent = () => {
   const [showHistory, setShowHistory] = useState(false);
   const [history, setHistory] = useState<ProjectHistoryItem[]>([]);
   const [notification, setNotification] = useState<{message: string, type: 'error' | 'success'} | null>(null);
-  const [hoveredFontId, setHoveredFontId] = useState<string | null>(null);
-  const [isMatchingFont, setIsMatchingFont] = useState(false);
+
   const [skuInput, setSkuInput] = useState('');
   const [isDraggingRef, setIsDraggingRef] = useState(false);
   const [isDraggingStyle, setIsDraggingStyle] = useState(false);
@@ -666,12 +656,14 @@ const MainContent = () => {
   const [showEvidenceForIndex, setShowEvidenceForIndex] = useState<number | null>(null);
   
   const [isProcessingVariant, setIsProcessingVariant] = useState(false);
+  const [aplusState, setAplusState] = useState<any[]>([]); // A+ Slots State
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const styleInputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const strategyAbortController = useRef<AbortController | null>(null);
   const imageAbortControllers = useRef<Map<string, AbortController>>(new Map());
+  const aplusRef = useRef<APlusDesignerRef>(null);
 
   const showNotification = (message: string, type: 'error' | 'success' = 'error') => {
       setNotification({ message, type });
@@ -689,18 +681,21 @@ const MainContent = () => {
   const loadHistoryItem = (item: ProjectHistoryItem) => {
     const { 
         productName, productDimensions, parentCategory, category, features, marketplace, 
-        audienceIdentity, audienceGender, audienceAge, audienceValue, includeAesthetic, audienceAesthetic, 
+        audienceIdentity, audienceGender, audienceAge, audienceValue, includeAesthetic, audienceAesthetic, housingType, 
         ...visualProps 
     } = item.productState;
 
     setInfo({ 
         productName, productDimensions, parentCategory, category, features, marketplace: marketplace || 'US', 
-        audienceIdentity, audienceGender, audienceAge, audienceValue, includeAesthetic, audienceAesthetic 
+        audienceIdentity, audienceGender, audienceAge, audienceValue, includeAesthetic, audienceAesthetic, housingType: housingType || '' 
     });
     setVisuals(visualProps as VisualSettingsState);
     setConcepts(item.conceptsState);
     setStrategyManifesto(item.manifestoState || null);
     setSources(item.sourcesState);
+    if (item.aplusState && aplusRef.current) {
+      aplusRef.current.setSlots(item.aplusState);
+    }
     setShowHistory(false);
     showNotification(`已加载项目: ${item.name}`, 'success');
   };
@@ -723,7 +718,8 @@ const MainContent = () => {
       productState: product,
       conceptsState: concepts,
       manifestoState: strategyManifesto || undefined,
-      sourcesState: sources
+      sourcesState: sources,
+      aplusState: aplusRef.current?.getSlots()
     };
     setHistory(prev => [newItem, ...prev]);
     showNotification("项目已保存到历史记录", 'success');
@@ -733,9 +729,12 @@ const MainContent = () => {
     if (strategyAbortController.current) {
         strategyAbortController.current.abort();
         strategyAbortController.current = null;
-        setLoading(false);
-        showNotification("生成已取消", 'success');
     }
+    if (aplusRef.current) {
+        aplusRef.current.stop();
+    }
+    setLoading(false);
+    showNotification("生成已取消", 'success');
   };
 
   const canGenerate = !!info.productName && info.productName.trim().length > 0;
@@ -748,16 +747,20 @@ const MainContent = () => {
                if(ws.product) {
                    const loadedProduct = {...INITIAL_PRODUCT_INFO, ...INITIAL_VISUAL_SETTINGS, ...ws.product};
                    const { 
-                       productName, productDimensions, parentCategory, category, features, marketplace, audienceIdentity, audienceGender, audienceAge, audienceValue, includeAesthetic, audienceAesthetic, 
+                       productName, productDimensions, parentCategory, category, features, marketplace, audienceIdentity, audienceGender, audienceAge, audienceValue, includeAesthetic, audienceAesthetic, housingType,
                        ...visualProps
                    } = loadedProduct;
 
-                   setInfo({ productName, productDimensions, parentCategory, category, features, marketplace: marketplace || 'US', audienceIdentity, audienceGender, audienceAge, audienceValue: Array.isArray(audienceValue) ? audienceValue : [audienceValue], includeAesthetic, audienceAesthetic });
+                   setInfo({ productName, productDimensions, parentCategory, category, features, marketplace: marketplace || 'US', audienceIdentity, audienceGender, audienceAge, audienceValue: Array.isArray(audienceValue) ? audienceValue : [audienceValue], includeAesthetic, audienceAesthetic, housingType: housingType || '' });
                    setVisuals(visualProps as VisualSettingsState);
                }
                if(ws.concepts) setConcepts(ws.concepts);
                if(ws.sources) setSources(ws.sources);
                if(ws.manifesto) setStrategyManifesto(ws.manifesto);
+               if(ws.aplusState) {
+                   setAplusState(ws.aplusState);
+                   if (aplusRef.current) aplusRef.current.setSlots(ws.aplusState);
+               }
            }
 
            let hist = await storageService.loadHistory();
@@ -775,10 +778,10 @@ const MainContent = () => {
   useEffect(() => {
       const timer = setTimeout(() => {
           const product = getFullProductContext();
-          storageService.saveWorkspace({ product, concepts, sources, manifesto: strategyManifesto });
+          storageService.saveWorkspace({ product, concepts, sources, manifesto: strategyManifesto, aplusState });
       }, 1000); 
       return () => clearTimeout(timer);
-  }, [info, visuals, concepts, sources, strategyManifesto]);
+  }, [info, visuals, concepts, sources, strategyManifesto, aplusState]);
 
   useEffect(() => { storageService.saveHistory(history); }, [history]);
   useEffect(() => { storageService.saveLibrary(libraryAssets); }, [libraryAssets]);
@@ -832,6 +835,7 @@ const MainContent = () => {
           setSources([]); 
           setStrategyManifesto(null);
           setSkuInput(''); 
+          if (aplusRef.current) aplusRef.current.reset();
           showNotification("项目已重置 (Project Reset)", 'success');
       } 
   };
@@ -946,6 +950,45 @@ const MainContent = () => {
         reader.readAsDataURL(file);
      }
   };
+  const onPasteRef = (e: React.ClipboardEvent<HTMLDivElement>) => {
+     const items = e.clipboardData?.items;
+     if (items && items.length > 0) {
+        let handled = false;
+        Array.from(items).forEach((it) => {
+           if (it.type.startsWith('image/')) {
+              const file = it.getAsFile();
+              if (file) { processFile(file); handled = true; }
+           }
+        });
+        if (handled) return;
+     }
+     const files = e.clipboardData?.files;
+     if (files && files.length > 0) {
+        Array.from(files).forEach((f) => processFile(f));
+     }
+  };
+  const onPasteStyle = (e: React.ClipboardEvent<HTMLDivElement>) => {
+     const items = e.clipboardData?.items;
+     if (items && items.length > 0) {
+        for (const it of Array.from(items)) {
+           if (it.type.startsWith('image/')) {
+              const file = it.getAsFile();
+              if (file) {
+                 const reader = new FileReader();
+                 reader.onloadend = () => updateVisuals({ styleReferenceImage: reader.result as string });
+                 reader.readAsDataURL(file);
+                 return;
+              }
+           }
+        }
+     }
+     const file = e.clipboardData?.files?.[0];
+     if (file && file.type.startsWith('image/')) {
+        const reader = new FileReader();
+        reader.onloadend = () => updateVisuals({ styleReferenceImage: reader.result as string });
+        reader.readAsDataURL(file);
+     }
+  };
 
   const handleAnalyzeImageStyle = async () => {
     if (!visuals.styleReferenceImage) return showNotification("请上传参考图", 'error');
@@ -1016,6 +1059,8 @@ const MainContent = () => {
     }
   };
 
+  
+
   const handleGenerateImage = async (id: string, isRetouch: boolean = false) => {
     const idx = concepts.findIndex(c => c.id === id); if (idx === -1) return;
     if (imageAbortControllers.current.has(id)) imageAbortControllers.current.get(id)?.abort();
@@ -1050,7 +1095,13 @@ const MainContent = () => {
     try {
       const product = getFullProductContext(); 
       const res = await auditGeneratedImage(concepts[idx].generatedImageUrl!, concepts[idx], product);
-      setConcepts(p => { const n = [...p]; n[idx].isAuditing = false; n[idx].auditScore = res.score; n[idx].auditFeedback = res.feedback; return n; });
+      setConcepts(p => { 
+        const n = [...p]; 
+        n[idx].isAuditing = false; 
+        n[idx].auditResult = res; 
+        n[idx].auditScore = res.overallScore; 
+        return n; 
+      });
     } catch (e) { setConcepts(p => { const n = [...p]; n[idx].isAuditing = false; return n; }); }
   };
 
@@ -1070,6 +1121,29 @@ const MainContent = () => {
   const handleSelectCopy = (id: string, optIdx: number) => {
     setConcepts(p => { const n = [...p]; const i = n.findIndex(c => c.id === id); if(i!==-1) n[i].selectedCopyIndex = optIdx; return n; });
   };
+  
+  const handleRegenerateCopy = async (id: string, optIdx: number) => {
+    const idx = concepts.findIndex(c => c.id === id); if (idx === -1) return;
+    try {
+        const product = getFullProductContext();
+        const copyLabel = concepts[idx].copyOptions![optIdx].label;
+        const newOption = await regenerateCopyOption(concepts[idx], copyLabel, product);
+        setConcepts(p => { 
+            const n = [...p]; 
+            const i = n.findIndex(c => c.id === id); 
+            if(i !== -1 && n[i].copyOptions) {
+                const newOpts = [...n[i].copyOptions!];
+                newOpts[optIdx] = newOption;
+                n[i].copyOptions = newOpts;
+            }
+            return n; 
+        });
+        showNotification("文案已重新生成", 'success');
+    } catch (e) {
+        showNotification("文案生成失败", 'error');
+    }
+  };
+
   const handleSelectLayout = (l: LayoutTemplate) => {
      if(selectingLayoutForId) {
         setConcepts(p => { const n = [...p]; const i = n.findIndex(c => c.id === selectingLayoutForId); if(i!==-1) n[i].selectedLayoutId = l.id; return n; });
@@ -1080,17 +1154,7 @@ const MainContent = () => {
     setConcepts(p => { const n = [...p]; const i = n.findIndex(c => c.id === id); if(i !== -1) n[i].selectedLayoutId = undefined; return n; });
   };
 
-  const handleSmartMatchFont = async () => {
-    setIsMatchingFont(true);
-    try {
-        const product = getFullProductContext();
-        const recommendedId = await recommendSmartFont(product);
-        const match = TYPOGRAPHY_OPTIONS.find(f => f.id === recommendedId);
-        if (match) updateVisuals({ fontStyle: recommendedId });
-    } finally {
-        setIsMatchingFont(false);
-    }
-  };
+
 
   const handleGlobalResize = (newWidth: number) => updateVisuals({ globalImageColumnWidth: newWidth });
   const handleAspectRatioChange = (ratio: string) => {
@@ -1114,6 +1178,25 @@ const MainContent = () => {
           };
           reader.readAsDataURL(file);
       });
+  };
+
+  const handleUpscale = async (id: string) => {
+    const idx = concepts.findIndex(c => c.id === id); if (idx === -1) return;
+    setConcepts(p => { const n = [...p]; n[idx].isUpscaling = true; return n; });
+    try {
+        const product = getFullProductContext();
+        const { url } = await upscaleConceptImage(concepts[idx].generatedImageUrl!, concepts[idx], product);
+        setConcepts(p => { 
+            const n = [...p]; 
+            n[idx].generatedImageUrl = url; 
+            n[idx].isUpscaling = false; 
+            return n; 
+        });
+        showNotification("4K无损放大完成", 'success');
+    } catch (e) {
+        setConcepts(p => { const n = [...p]; n[idx].isUpscaling = false; return n; });
+        showNotification("放大失败，请重试", 'error');
+    }
   };
 
   const handleForkConcept = async (id: string, variantDesc: string, variantImage?: string) => {
@@ -1146,13 +1229,61 @@ const MainContent = () => {
   const subCategoryOptions = info.parentCategory && CATEGORY_HIERARCHY[info.parentCategory] ? CATEGORY_HIERARCHY[info.parentCategory].map(s => ({ value: s, label: s.split(': ')[1] || s })) : [];
   const identityOptions = IDENTITIES.map(id => ({ value: id, label: id }));
   const ageOptions = AGE_GROUPS.map(a => ({ value: a, label: a.split(' (')[0] }));
-  const strategyModelOptions = [ { value: "gemini-3-pro-preview", label: "Gemini 3.0 Pro" }, { value: "gemini-3-flash-preview", label: "Gemini 3.0 Flash" } ];
-  const imageModelOptions = [ { value: "gemini-3-pro-image-preview", label: "Nano Banana Pro" }, { value: "gemini-2.5-flash-image", label: "Nano Banana" } ];
+  const strategyModelOptions = [ 
+      { value: "gemini-3-pro-preview", label: "Gemini 3.0 Pro" }, 
+      { value: "gemini-3-flash-preview", label: "Gemini 3.0 Flash" },
+      { value: "gpt-4o", label: "GPT-4o (OpenAI)", disabled: true },
+      { value: "claude-3-5-sonnet", label: "Claude 3.5 Sonnet (Anthropic)", disabled: true },
+      { value: "deepseek-v3", label: "DeepSeek V3 (DeepSeek)", disabled: true }
+  ];
+  const imageModelOptions = [ 
+      { value: "gemini-3-pro-image-preview", label: "Nano Banana Pro" }, 
+      { value: "gemini-2.5-flash-image", label: "Nano Banana" },
+      { value: "midjourney-v6", label: "Midjourney V6", disabled: true },
+      { value: "flux-pro", label: "Flux Pro", disabled: true },
+      { value: "dall-e-3", label: "DALL-E 3 (OpenAI)", disabled: true }
+  ];
   const aspectRatioSelectOptions = ASPECT_RATIO_OPTIONS.map(opt => ({ value: opt.value, label: opt.value, description: opt.desc }));
   const currentPreviewRefImage = visuals.referenceImages.find(img => img.id === previewReferenceImageId);
 
   // Evidence Modal Data
   const evidenceFeature = showEvidenceForIndex !== null ? info.features[showEvidenceForIndex] : null;
+  const splitBilingual = (raw?: string) => {
+    const text = (raw || '').trim();
+    if (!text) return { en: '', cn: '' };
+    const idx = text.search(/[\u4e00-\u9fff]/);
+    if (idx === -1) return { en: text, cn: '' };
+    return { en: text.slice(0, idx).trim(), cn: text.slice(idx).trim() };
+  };
+  const isAmazonSourceUri = (uri: string): boolean => {
+    try {
+      const host = new URL(uri).hostname.toLowerCase();
+      if (host === 'amzn.to' || host === 'a.co') return true;
+      return host.includes('amazon.');
+    } catch {
+      return false;
+    }
+  };
+  const hasAmazonSource = (feature: typeof evidenceFeature): boolean => {
+    return !!feature?.sources?.some(s => isAmazonSourceUri(s.uri));
+  };
+  const sanitizeAmazonWording = (raw?: string): string => {
+    let text = (raw || '').trim();
+    if (!text) return '';
+    text = text.replace(/Found on\s*\[?\s*Amazon[^\]\:]*\s*\]?\s*:/gi, 'Found on [Major Marketplace]:');
+    text = text.replace(/From\s*\[?\s*Amazon[^\]\:]*\s*\]?\s*:/gi, 'From [Major Marketplace]:');
+    text = text.replace(/\bAmazon(\.com)?\b/gi, 'major marketplace');
+    text = text.replace(/\bAmazon\s*(US|UK|DE|FR|CA|JP|IT|ES|AU)\b/gi, 'major marketplace');
+    text = text.replace(/亚马逊/g, '主流电商平台');
+    text = text.replace(/(美亚|英亚|德亚|日亚|法亚|意亚|西亚|加亚|澳亚)/g, '主流电商平台');
+    return text;
+  };
+  const evidenceSplit = splitBilingual(evidenceFeature?.painPointEvidence);
+  const evidenceENRaw = evidenceSplit.en || evidenceFeature?.painPointEvidence || '';
+  const evidenceCNRaw = evidenceFeature?.painPointEvidenceCN || evidenceSplit.cn;
+  const evidenceShouldGateAmazon = evidenceFeature ? !hasAmazonSource(evidenceFeature) : false;
+  const evidenceEN = evidenceShouldGateAmazon ? sanitizeAmazonWording(evidenceENRaw) : evidenceENRaw;
+  const evidenceCN = evidenceShouldGateAmazon ? sanitizeAmazonWording(evidenceCNRaw) : evidenceCNRaw;
 
   // Split concepts into Hero (Main) and Support sections
   const heroConcept = concepts.find(c => c.type === 'MAIN');
@@ -1250,16 +1381,23 @@ const MainContent = () => {
             <div className="glass-panel rounded-2xl p-1.5 flex gap-3 items-center shadow-lg relative overflow-hidden group transition-all duration-500 ease-spring hover:-translate-y-1 hover:shadow-indigo-500/10">
                 <div className="flex-1 relative group/input">
                   <div className="absolute top-1/2 -translate-y-1/2 left-4 text-indigo-400 pointer-events-none"><Globe size={16} /></div>
-                  <input type="text" value={skuInput} onChange={(e) => setSkuInput(e.target.value)} className="w-full bg-slate-900/50 border border-transparent rounded-xl pl-11 pr-4 py-3.5 text-sm text-indigo-200 placeholder-indigo-400/40 outline-none focus:bg-slate-900/80 focus:border-indigo-500/30 transition-all font-mono tracking-wide shadow-inner" placeholder="输入 Amazon ASIN (e.g. B08XXXXXXX) 快速同步基本资料..." />
+                  <input type="text" value={skuInput} onChange={(e) => setSkuInput(e.target.value)} className="w-full bg-slate-900/50 border border-transparent rounded-xl pl-11 pr-4 py-3.5 text-sm text-indigo-200 placeholder-indigo-400/40 outline-none focus:bg-slate-900/80 focus:border-indigo-500/30 transition-all font-mono tracking-wide shadow-inner" placeholder="输出产品 SKU，快速同步基本资料（从飞书导入）..." />
                 </div>
-                <button className="px-6 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-indigo-900/20 flex items-center gap-2 transition-all mr-0.5 active:scale-95 ease-spring hover:-translate-y-0.5 border border-indigo-500/50"><Zap size={16} className="fill-white" /> ASIN 导入</button>
+                <button className="px-6 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-indigo-900/20 flex items-center gap-2 transition-all mr-0.5 active:scale-95 ease-spring hover:-translate-y-0.5 border border-indigo-500/50"><Zap size={16} className="fill-white" /> 飞书导入</button>
             </div>
 
             {/* STEP 01: PRODUCT DNA */}
             <div className="glass-panel rounded-3xl p-6 lg:p-8 shadow-2xl relative overflow-hidden group transition-all duration-500 ease-spring hover:-translate-y-1 hover:shadow-2xl hover:border-white/10">
                <SectionHeader icon={Fingerprint} title="产品基因库 (Product DNA)" step="01" color="bg-indigo-500 text-white" isCollapsed={collapsedSections['dna']} onToggle={() => toggleSection('dna')} />
                <div className={`space-y-6 relative z-10 transition-all duration-500 ease-in-out overflow-hidden ${collapsedSections['dna'] ? 'max-h-0 opacity-0' : 'max-h-[2000px] opacity-100'}`}>
-                  <div className={`bg-slate-950/30 rounded-2xl p-5 border transition-all ${isDraggingRef ? 'border-indigo-500 bg-indigo-500/10' : 'border-white/5 hover:border-white/10'}`} onDragOver={onDragOverRef} onDragLeave={onDragLeaveRef} onDrop={onDropRef}>
+                 <div 
+                    className={`bg-slate-950/30 rounded-2xl p-5 border transition-all outline-none ${isDraggingRef ? 'border-indigo-500 bg-indigo-500/10' : 'border-white/5 hover:border-white/10'}`} 
+                    onDragOver={onDragOverRef} 
+                    onDragLeave={onDragLeaveRef} 
+                    onDrop={onDropRef} 
+                    onPaste={onPasteRef}
+                    tabIndex={0}
+                 >
                      <div className="grid grid-cols-5 md:grid-cols-10 gap-3 relative">
                         {visuals.referenceImages.map((img, idx) => (
                           <div key={img.id} className="relative aspect-square rounded-xl overflow-hidden group/img cursor-zoom-in border border-white/10 transition-all duration-300 ease-spring hover:-translate-y-1 hover:shadow-lg" onClick={() => { setPreviewReferenceImageId(img.id); }}><img src={img.url} className="w-full h-full object-cover" /><button onClick={(e) => { e.stopPropagation(); handleRemoveImage(idx); }} className="absolute top-1 right-1 z-20 bg-black/60 hover:bg-rose-500 text-white p-1.5 rounded-full transition-all backdrop-blur-md border border-white/10 shadow-md opacity-80 hover:opacity-100"><X size={12} /></button></div>
@@ -1270,7 +1408,7 @@ const MainContent = () => {
                   <div className="space-y-5">
                      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                         <div className="space-y-2 md:col-span-2"><label className="text-xs font-bold text-slate-400 uppercase tracking-wider">产品名称</label><input type="text" value={info.productName} onChange={e => updateInfo({productName: e.target.value})} className="w-full bg-slate-950/50 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:bg-slate-900 focus:border-indigo-500/50 outline-none placeholder-slate-600" placeholder="例如：Anker 737 充电宝" /></div>
-                        <div className="space-y-2"><label className="text-xs font-bold text-slate-400 uppercase tracking-wider">产品尺寸</label><input type="text" value={info.productDimensions || ''} onChange={e => updateInfo({productDimensions: e.target.value})} className="w-full bg-slate-950/50 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:bg-slate-900 focus:border-indigo-500/50 outline-none placeholder-slate-600" placeholder="L x W x H" /></div>
+                        <div className="space-y-2"><label className="text-xs font-bold text-slate-400 uppercase tracking-wider">产品尺寸</label><input type="text" value={info.productDimensions || ''} onChange={e => updateInfo({productDimensions: e.target.value})} className="w-full bg-slate-950/50 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:bg-slate-900 focus:border-indigo-500/50 outline-none placeholder-slate-600" placeholder="L x W x H (cm)" /></div>
                      </div>
                      <div className="space-y-2"><label className="text-xs font-bold text-slate-400 uppercase tracking-wider">类目</label><div className="flex gap-2"><div className="flex-1"><CustomSelect value={info.parentCategory} onChange={val => updateInfo({parentCategory: val, category: ''})} options={parentCategoryOptions} /></div><div className="flex-1"><CustomSelect value={info.category} onChange={val => updateInfo({category: val})} options={subCategoryOptions} disabled={!info.parentCategory} /></div></div></div>
                   </div>
@@ -1330,6 +1468,42 @@ const MainContent = () => {
                                     );
                                 })}
                             </div>
+
+                            <div className="mt-4 space-y-2">
+                                <label className="text-[11px] font-bold text-indigo-400 uppercase tracking-wider">居住环境与房屋类型 (Housing Type & Space)</label>
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                    {HOUSING_TYPES.map((typeStr) => {
+                                        const [namePart, descPart] = typeStr.split(' - ');
+                                        const isSelected = info.housingType === namePart;
+                                        return (
+                                        <button
+                                            key={namePart}
+                                            onClick={() => updateInfo({ housingType: isSelected ? '' : namePart })}
+                                            className={`
+                                            relative flex flex-col text-left p-4 rounded-2xl border transition-all duration-300 group
+                                            ${isSelected 
+                                                ? 'bg-emerald-600/20 border-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.3)]' 
+                                                : 'bg-slate-950/40 border-white/5 hover:border-white/10 hover:bg-white/[0.02]'}
+                                            `}
+                                        >
+                                            <div className={`text-xs font-bold mb-1 transition-colors ${isSelected ? 'text-white' : 'text-slate-300 group-hover:text-white'}`}>
+                                                {namePart}
+                                            </div>
+                                            <div className={`text-[9px] leading-tight transition-colors ${isSelected ? 'text-emerald-200' : 'text-slate-500'}`}>
+                                                {descPart}
+                                            </div>
+                                            {isSelected && (
+                                            <div className="absolute top-2 right-2">
+                                                <div className="w-4 h-4 bg-emerald-500 rounded-full flex items-center justify-center text-white shadow-lg">
+                                                    <Check size={10} strokeWidth={4} />
+                                                </div>
+                                            </div>
+                                            )}
+                                        </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
                         </div>
                       ) : (
                         <div onClick={() => updateInfo({ includeAesthetic: true })} className="border-2 border-dashed border-white/10 rounded-2xl h-32 flex flex-col items-center justify-center gap-2 hover:bg-white/[0.03] hover:border-indigo-500/40 transition-all cursor-pointer group/aes">
@@ -1364,8 +1538,8 @@ const MainContent = () => {
                                 
                                 <button 
                                     onClick={() => setShowEvidenceForIndex(idx)} 
-                                    disabled={!feature.painPointEvidence && (!feature.sources || feature.sources.length === 0)}
-                                    className={`p-1.5 rounded active:scale-90 transition-transform ${(feature.painPointEvidence || (feature.sources && feature.sources.length > 0)) ? 'text-amber-400 hover:bg-amber-500/10' : 'text-slate-600 opacity-30 cursor-not-allowed'}`}
+                                    disabled={!feature.painPointEvidence && !feature.painPointEvidenceCN && (!feature.sources || feature.sources.length === 0)}
+                                    className={`p-1.5 rounded active:scale-90 transition-transform ${(feature.painPointEvidence || feature.painPointEvidenceCN || (feature.sources && feature.sources.length > 0)) ? 'text-amber-400 hover:bg-amber-500/10' : 'text-slate-600 opacity-30 cursor-not-allowed'}`}
                                     title="查看市场调研证据与来源链接"
                                 >
                                     <BookOpen size={12} />
@@ -1377,21 +1551,51 @@ const MainContent = () => {
                            
                            <textarea value={feature.description} onChange={e => handleFeatureChange(idx, 'description', e.target.value)} placeholder="输入参数或点击 🔗 关联图片..." className="w-full bg-black/20 border border-white/5 rounded-lg px-3 py-2 text-xs text-white focus:bg-black/40 focus:border-indigo-500/50 outline-none h-12 resize-none transition-all shadow-inner mb-2" />
                            
-                           {(feature.marketingAngle || feature.emotionalValue) && (
+                           {(feature.marketingAngle || feature.marketingAngleCN || feature.emotionalValue || feature.emotionalValueCN) && (
                                <div className="space-y-3 animate-in fade-in">
                                    <div className="grid grid-cols-2 gap-3">
-                                       {feature.marketingAngle && (
-                                           <div className="bg-rose-950/30 border border-rose-500/30 rounded-xl p-3 shadow-inner">
-                                               <label className="text-[9px] font-bold text-rose-400 uppercase block mb-1 flex items-center gap-1"><AlertTriangle size={10} /> 营销角度 (Marketing Angle)</label>
-                                               <p className="text-[10px] text-slate-300 leading-tight whitespace-pre-wrap">{feature.marketingAngle}</p>
+                                       {(feature.marketingAngle || feature.marketingAngleCN) && (() => {
+                                           const split = splitBilingual(feature.marketingAngle);
+                                           const en = split.en || feature.marketingAngle || '';
+                                           const cn = feature.marketingAngleCN || split.cn;
+                                           return (
+                                           <div className="bg-indigo-950/30 border border-indigo-500/30 rounded-xl p-3 shadow-inner">
+                                               <label className="text-[9px] font-bold text-indigo-400 uppercase block mb-1 flex items-center gap-1"><Sparkles size={10} /> 营销角度 (Marketing Angle)</label>
+                                               <div className="space-y-3">
+                                                   <p className="text-[10px] text-slate-300 leading-tight whitespace-pre-wrap">{en}</p>
+                                                   {cn && (
+                                                       <div className="pt-3 border-t border-indigo-500/10">
+                                                           <div className="text-[9px] font-black text-indigo-300/80 uppercase tracking-[0.16em] mb-1">
+                                                               中文翻译
+                                                           </div>
+                                                           <p className="text-[10px] text-slate-300/80 leading-tight whitespace-pre-wrap">{cn}</p>
+                                                       </div>
+                                                   )}
+                                               </div>
                                            </div>
-                                       )}
-                                       {feature.emotionalValue && (
+                                           );
+                                       })()}
+                                       {(feature.emotionalValue || feature.emotionalValueCN) && (() => {
+                                           const split = splitBilingual(feature.emotionalValue);
+                                           const en = split.en || feature.emotionalValue || '';
+                                           const cn = feature.emotionalValueCN || split.cn;
+                                           return (
                                            <div className="bg-emerald-950/30 border border-emerald-500/30 rounded-xl p-3 shadow-inner">
                                                <label className="text-[9px] font-bold text-emerald-400 uppercase block mb-1 flex items-center gap-1"><Heart size={10} /> 情绪价值 (Emotional Value)</label>
-                                               <p className="text-[10px] text-slate-300 leading-tight whitespace-pre-wrap">{feature.emotionalValue}</p>
+                                               <div className="space-y-3">
+                                                   <p className="text-[10px] text-slate-300 leading-tight whitespace-pre-wrap">{en}</p>
+                                                   {cn && (
+                                                       <div className="pt-3 border-t border-emerald-500/10">
+                                                           <div className="text-[9px] font-black text-emerald-300/80 uppercase tracking-[0.16em] mb-1">
+                                                               中文翻译
+                                                           </div>
+                                                           <p className="text-[10px] text-slate-300/80 leading-tight whitespace-pre-wrap">{cn}</p>
+                                                       </div>
+                                                   )}
+                                               </div>
                                            </div>
-                                       )}
+                                           );
+                                       })()}
                                    </div>
                                </div>
                            )}
@@ -1409,8 +1613,8 @@ const MainContent = () => {
                    <div className="mt-2 space-y-5">
                         <div className="animate-in fade-in slide-in-from-top-2 space-y-6 bg-indigo-900/10 border border-indigo-500/20 p-6 lg:p-8 rounded-[32px] relative overflow-hidden">
                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                              <div className="space-y-1"><label className="text-sm font-black text-indigo-400 uppercase tracking-[0.2em] flex items-center gap-2"><Palette size={16} /> 视觉基因提取</label><p className="text-[11px] text-slate-500 font-medium">输入品牌名或上传参考图，AI 将自动分析其视觉法则。</p></div>
-                              <div className="flex bg-slate-950/80 p-1 rounded-xl border border-white/10 self-start md:self-auto">{['brand', 'image'].map(m => (<button key={m} onClick={() => setAnalysisMode(m as any)} className={`px-5 py-2 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all active:scale-95 ${analysisMode === m ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-white'}`}>{m === 'brand' ? '品牌解构' : '样本解构'}</button>))}</div>
+                              <div className="space-y-1"><label className="text-sm font-black text-indigo-400 uppercase tracking-[0.2em] flex items-center gap-2"><Palette size={16} /> 视觉基因提取</label><p className="text-[11px] text-slate-500 font-medium">输入品牌名或上传参考图，AI 将自动分析其视觉法则 (上传图片可开启像素级风格克隆)。</p></div>
+                              <div className="flex bg-slate-950/80 p-1 rounded-xl border border-white/10 self-start md:self-auto">{['brand', 'image'].map(m => (<button key={m} onClick={() => setAnalysisMode(m as any)} className={`px-5 py-2 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all active:scale-95 ${analysisMode === m ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-white'}`}>{m === 'brand' ? '品牌解构' : '样本克隆'}</button>))}</div>
                            </div>
                            <div className="grid grid-cols-1 gap-4">
                                 {analysisMode === 'brand' ? (
@@ -1437,12 +1641,20 @@ const MainContent = () => {
                                     </div>
                                 ) : (
                                     <div className="space-y-4">
-                                        <div onClick={() => !visuals.styleReferenceImage && styleInputRef.current?.click()} className={`relative h-40 border-2 border-dashed rounded-[24px] flex flex-col items-center justify-center cursor-pointer transition-all duration-500 ease-spring group overflow-hidden ${isDraggingStyle ? 'border-indigo-500 bg-indigo-500/10' : 'border-white/10 hover:border-white/5 hover:border-indigo-500/40'}`} onDragOver={onDragOverStyle} onDragLeave={onDragLeaveStyle} onDrop={onDropStyle}>
+                                        <div 
+                                            onClick={() => !visuals.styleReferenceImage && styleInputRef.current?.click()} 
+                                            className={`relative h-40 border-2 border-dashed rounded-[24px] flex flex-col items-center justify-center cursor-pointer transition-all duration-500 ease-spring group overflow-hidden outline-none ${isDraggingStyle ? 'border-indigo-500 bg-indigo-500/10' : 'border-white/10 hover:border-white/5 hover:border-indigo-500/40'}`} 
+                                            onDragOver={onDragOverStyle} 
+                                            onDragLeave={onDragLeaveStyle} 
+                                            onDrop={onDropStyle} 
+                                            onPaste={onPasteStyle}
+                                            tabIndex={0}
+                                        >
                                             <input type="file" style={{display:'none'}} ref={styleInputRef} accept="image/*" onChange={handleStyleImageUpload} />
                                             {visuals.styleReferenceImage ? (
                                                 <><img src={visuals.styleReferenceImage} className="w-full h-full object-cover opacity-60" /><div className="absolute inset-0 flex items-center justify-center gap-3 backdrop-blur-sm bg-black/20"><button onClick={(e) => {e.stopPropagation(); handleAnalyzeImageStyle();}} className="bg-indigo-600 text-white px-6 py-3 rounded-2xl text-xs font-black shadow-2xl flex items-center gap-2 active:scale-95 transition-all hover:bg-indigo-500"><Scan size={16} /> 启动基因提取</button><button onClick={(e) => {e.stopPropagation(); updateVisuals({styleReferenceImage: undefined});}} className="bg-black/60 hover:bg-rose-500 text-white p-3 rounded-full active:scale-90 transition-all border border-white/10 shadow-xl"><X size={20} /></button></div></>
                                             ) : (
-                                                <div className="text-center space-y-3"><div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mx-auto"><ImageIcon size={32} className="text-slate-500" /></div><div className="px-4"><span className="text-xs font-black uppercase tracking-widest text-slate-400 group-hover:text-white transition-colors block">上传或拖拽样本参考图</span></div></div>
+                                                <div className="text-center space-y-3"><div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mx-auto"><ImageIcon size={32} className="text-slate-500" /></div><div className="px-4"><span className="text-xs font-black uppercase tracking-widest text-slate-400 group-hover:text-white transition-colors block">上传参考图 (开启像素级风格克隆)</span></div></div>
                                             )}
                                         </div>
                                     </div>
@@ -1456,39 +1668,15 @@ const MainContent = () => {
 
             {showDNAFullscreen && (<VisualDNADetailView rawText={visuals.analyzedStyle || ''} isAnalyzing={isAnalyzingBrand || isAnalyzingImage} brandName={visuals.referenceBrand} imageModelPreference={visuals.imageModelPreference} onClose={() => setShowDNAFullscreen(false)} />)}
 
-            {/* STEP 05: GENERATION PARAMETERS */}
+            {/* STEP 05: VISUAL VARIANT CENTER */}
+            <VariantManager variants={visuals.variants || []} onAddVariants={handleAddVariants} onRemoveVariant={handleRemoveVariant} onBatchGenerate={handleBatchGenerateVariant} isProcessing={isProcessingVariant} isCollapsed={collapsedSections['variants']} onToggle={() => toggleSection('variants')} />
+
+            {/* STEP 06: GENERATION PARAMETERS */}
             <div className="glass-panel rounded-3xl p-6 lg:p-8 shadow-2xl space-y-6 transition-all duration-500 ease-spring hover:-translate-y-1 hover:shadow-2xl hover:border-white/10">
-               <SectionHeader icon={MonitorPlay} title="生成参数配置 (Settings & Output)" step="05" color="bg-indigo-500 text-white" isCollapsed={collapsedSections['settings']} onToggle={() => toggleSection('settings')} />
+               <SectionHeader icon={MonitorPlay} title="生成参数配置 (Settings & Output)" step="06" color="bg-indigo-500 text-white" isCollapsed={collapsedSections['settings']} onToggle={() => toggleSection('settings')} />
                <div className={`transition-all duration-500 ease-in-out overflow-hidden ${collapsedSections['settings'] ? 'max-h-0 opacity-0' : 'max-h-[1000px] opacity-100'}`}>
                    
-                   <div className="mb-8 p-6 bg-slate-950/40 rounded-[32px] border border-white/5 flex flex-col md:flex-row items-center gap-8 shadow-inner overflow-hidden relative">
-                        <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none"><Workflow size={80} className="text-indigo-500" /></div>
-                        <div className="flex-1 space-y-4 relative z-10">
-                            <h5 className="text-[10px] font-black text-indigo-400 uppercase tracking-[0.2em] flex items-center gap-2">
-                                <Workflow size={14} /> 策略合成实验室 (Fusion Readiness)
-                            </h5>
-                            <div className="flex flex-wrap gap-4">
-                                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border transition-all ${isDNAReady ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-300' : 'bg-white/5 border-white/5 text-slate-600'}`}>
-                                    <Dna size={14} className={isDNAReady ? 'animate-spin-slow' : ''} />
-                                    <span className="text-[10px] font-bold">视觉 DNA {isDNAReady ? '已就绪' : '未导入'}</span>
-                                </div>
-                                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border transition-all ${isAudienceReady ? 'bg-blue-500/20 border-blue-500/40 text-blue-300' : 'bg-white/5 border-white/5 text-slate-600'}`}>
-                                    <Users size={14} />
-                                    <span className="text-[10px] font-bold">目标画像 {isAudienceReady ? '已匹配' : '未设定'}</span>
-                                </div>
-                                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border transition-all ${isFeaturesReady ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-white/5 border-white/5 text-slate-600'}`}>
-                                    <Sparkles size={14} />
-                                    <span className="text-[10px] font-bold">营销卖点 {isFeaturesReady ? '已挖掘' : '未输入'}</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div className="shrink-0 text-center md:text-right space-y-1 relative z-10">
-                            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">综合预测转化率提升</p>
-                            <p className="text-3xl font-black text-indigo-400 italic">+{isDNAReady && isAudienceReady && isFeaturesReady ? '35' : isFeaturesReady ? '15' : '5'}%</p>
-                        </div>
-                   </div>
-
-                   <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="md:col-span-1 space-y-5">
                           <div className="space-y-2"><label className="text-xs font-bold text-slate-500 uppercase tracking-wider">策略模型</label><CustomSelect value={visuals.strategyModelPreference} onChange={val => updateVisuals({strategyModelPreference: val as any})} options={strategyModelOptions} /></div>
                           <div className="space-y-2"><label className="text-xs font-bold text-slate-500 uppercase tracking-wider">绘图模型</label><CustomSelect value={visuals.imageModelPreference} onChange={val => updateVisuals({imageModelPreference: val as any})} options={imageModelOptions} /></div>
@@ -1497,16 +1685,39 @@ const MainContent = () => {
                          <div className="space-y-2"><label className="text-xs font-bold text-slate-400 uppercase tracking-wider">画布比例</label><CustomSelect value={visuals.aspectRatio} onChange={(val) => handleAspectRatioChange(val)} options={aspectRatioSelectOptions} /></div>
                          <div className="space-y-2"><label className="text-xs font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-1.5"><Maximize2 size={12} /> 画质精度</label><div className="flex bg-slate-950/30 p-1 rounded-xl border border-white/10">{['1K', '2K', '4K'].map(res => (<button key={res} onClick={() => handleResolutionChange(res)} className={`flex-1 py-1.5 text-[10px] font-bold rounded-lg transition-all active:scale-95 ${visuals.imageResolution === res ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-white hover:bg-white/5'}`}>{res}</button>))}</div></div>
                       </div>
-                      <div className="md:col-span-2 space-y-3">
-                         {visuals.includeText ? (<div className="animate-in fade-in slide-in-from-top-2 space-y-3"><div className="flex items-center justify-between"><label className="text-xs font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-2"><Type size={14} /> 字体选择</label><button onClick={() => updateVisuals({includeText: false})} className="text-[10px] font-bold text-slate-500 hover:text-rose-400 flex items-center gap-1 transition-colors"><X size={12} /> 关闭配置</button></div><div className="flex h-48 bg-slate-950/30 border border-white/5 rounded-xl overflow-hidden shadow-inner"><div className="w-2/5 border-r border-white/5 overflow-y-auto custom-scrollbar bg-black/20"><div onClick={handleSmartMatchFont} className="px-3 py-2 border-b border-indigo-500/20 bg-indigo-500/10 cursor-pointer hover:bg-indigo-500/20 transition-colors sticky top-0 z-10 backdrop-blur-md"><div className="text-[10px] font-bold text-indigo-300 flex items-center gap-1.5">{isMatchingFont ? <Loader2 size={10} className="animate-spin" /> : <Sparkles size={10} />} 智能匹配</div></div>{TYPOGRAPHY_OPTIONS.filter(f => f.id !== 'auto').map(f => (<div key={f.id} onClick={() => updateVisuals({fontStyle: f.id})} onMouseEnter={() => setHoveredFontId(f.id)} onMouseLeave={() => setHoveredFontId(null)} className={`group relative px-3 py-2.5 cursor-pointer transition-all border-l-2 ${visuals.fontStyle === f.id ? 'bg-indigo-600/20 border-indigo-500' : 'hover:bg-white/5 border-transparent'}`}><div className="text-sm leading-tight text-slate-300 group-hover:text-white">{f.name.split(' (')[0]}</div><div className="text-[9px] text-slate-500 truncate mt-0.5">{f.desc.split(':')[0]}</div></div>))}</div><div className="flex-1 flex flex-col justify-center px-8 relative bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-800/40 via-slate-900/40 to-transparent"><div className="text-center relative z-10">{(() => { const f = TYPOGRAPHY_OPTIONS.find(x => x.id === (hoveredFontId || visuals.fontStyle)) || TYPOGRAPHY_OPTIONS[1]; return (<div className="animate-in fade-in zoom-in-95 duration-300"><div style={{fontFamily: f.headFamily, fontWeight: f.headWeight}} className="text-3xl text-white leading-none mb-3 tracking-tight drop-shadow-lg">{f.headSample}</div><div style={{fontFamily: f.bodyFamily}} className="text-xs text-slate-300 font-medium max-w-[80%] mx-auto leading-relaxed">{f.bodySample}</div></div>); })()}</div></div></div></div>) : (<div onClick={() => updateVisuals({includeText: true})} className="border-2 border-dashed border-white/10 rounded-2xl h-48 flex flex-col items-center justify-center gap-2 hover:bg-white/[0.03] hover:border-indigo-500/40 transition-all cursor-pointer group/typo"><div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center text-slate-500 group-hover/typo:bg-indigo-600 group-hover/typo:text-white transition-all mb-1"><Plus size={20} /></div><h4 className="text-xs font-bold text-slate-400 group-hover/typo:text-white transition-colors">开启字体与文案策划</h4><p className="text-[10px] text-slate-600">开启后，AI 将为每个角度推荐字体风格与营销文案。</p></div>)}
-                      </div>
+
                    </div>
                </div>
             </div>
 
-            <VariantManager variants={visuals.variants || []} onAddVariants={handleAddVariants} onRemoveVariant={handleRemoveVariant} onBatchGenerate={handleBatchGenerateVariant} isProcessing={isProcessingVariant} isCollapsed={collapsedSections['variants']} onToggle={() => toggleSection('variants')} />
-
             <div className="glass-panel rounded-3xl p-6 flex flex-col items-center gap-5 shadow-2xl transition-all duration-500 ease-spring hover:-translate-y-1 hover:shadow-indigo-500/20 border-t border-white/10">
+                <div className="w-full p-6 bg-slate-950/40 rounded-[32px] border border-white/5 flex flex-col md:flex-row items-center gap-8 shadow-inner overflow-hidden relative">
+                     <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none"><Workflow size={80} className="text-indigo-500" /></div>
+                     <div className="flex-1 space-y-4 relative z-10">
+                         <h5 className="text-[10px] font-black text-indigo-400 uppercase tracking-[0.2em] flex items-center gap-2">
+                             <Workflow size={14} /> 策略合成实验室 (Fusion Readiness)
+                         </h5>
+                         <div className="flex flex-wrap gap-4">
+                             <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border transition-all ${isDNAReady ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-300' : 'bg-white/5 border-white/5 text-slate-600'}`}>
+                                 <Dna size={14} className={isDNAReady ? 'animate-spin-slow' : ''} />
+                                 <span className="text-[10px] font-bold">视觉 DNA {isDNAReady ? '已就绪' : '未导入'}</span>
+                             </div>
+                             <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border transition-all ${isAudienceReady ? 'bg-blue-500/20 border-blue-500/40 text-blue-300' : 'bg-white/5 border-white/5 text-slate-600'}`}>
+                                 <Users size={14} />
+                                 <span className="text-[10px] font-bold">目标画像 {isAudienceReady ? '已匹配' : '未设定'}</span>
+                             </div>
+                             <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border transition-all ${isFeaturesReady ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-white/5 border-white/5 text-slate-600'}`}>
+                                 <Sparkles size={14} />
+                                 <span className="text-[10px] font-bold">营销卖点 {isFeaturesReady ? '已挖掘' : '未输入'}</span>
+                             </div>
+                         </div>
+                     </div>
+                     <div className="shrink-0 text-center md:text-right space-y-1 relative z-10">
+                         <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">综合预测转化率提升</p>
+                         <p className="text-3xl font-black text-indigo-400 italic">+{isDNAReady && isAudienceReady && isFeaturesReady ? '35' : isFeaturesReady ? '15' : '5'}%</p>
+                     </div>
+                </div>
+
                 <div className="flex flex-col items-center gap-4 w-full max-w-xl">
                     <div className="flex items-center p-1 rounded-full bg-slate-950 border border-white/10 relative shadow-inner w-fit mx-auto">
                         <button onClick={() => updateVisuals({ generateFullStrategy: false })} className={`px-6 py-2 rounded-full text-xs font-bold transition-all relative z-10 active:scale-95 ${!visuals.generateFullStrategy ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-white'}`}>精准模式</button>
@@ -1514,12 +1725,12 @@ const MainContent = () => {
                     </div>
                     
                     <div className="flex flex-col items-center gap-2 mb-2 p-4 bg-white/5 border border-white/5 rounded-2xl w-full">
-                        <div className="flex items-center justify-between w-full">
+                        <div className="flex items-center justify-between w-full border-b border-white/5 pb-3 mb-1">
                             <div className="flex items-center gap-2">
                                 <div className={`p-1.5 rounded-lg ${visuals.lifestylePriorityMode ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-500'}`}>
                                     <Sofa size={14} />
                                 </div>
-                                <div className="flex flex-col">
+                                <div className="flex flex-col text-left">
                                     <span className="text-xs font-bold text-white tracking-wide">全场景叙事表达 (Lifestyle Narrative)</span>
                                     <span className="text-[10px] text-slate-500">开启后，除主图外其余图片将优先在真实场景中演示卖点</span>
                                 </div>
@@ -1531,11 +1742,17 @@ const MainContent = () => {
                                 <div className={`w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${visuals.lifestylePriorityMode ? 'translate-x-5' : 'translate-x-0'}`} />
                             </button>
                         </div>
+
+                        
+                        
+                        
                     </div>
                 </div>
 
                 <button onClick={handleGenerateStrategy} disabled={loading || !canGenerate} className={`w-full max-w-xl py-4 rounded-2xl text-sm font-bold uppercase tracking-widest transition-all duration-500 ease-spring hover:-translate-y-1 flex items-center justify-center gap-3 relative overflow-hidden group active:scale-[0.98] ${(loading || !canGenerate) ? 'bg-slate-800 text-slate-500 cursor-not-allowed' : 'bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white shadow-2xl'}`}>{loading ? <Loader2 className="animate-spin" /> : <Wand2 />}{loading ? '正在合成视觉与策略方案...' : '生成品牌视觉资产矩阵'}</button>
             </div>
+            
+            {/* A+ 页面构建引擎位置调整：放在“视觉策划方案”之后以保持层级 */}
 
             {concepts.length > 0 && (
                <div ref={resultsRef} className="pt-8 space-y-12 animate-in fade-in slide-in-from-bottom-10 duration-700">
@@ -1568,7 +1785,15 @@ const MainContent = () => {
                                 <Crown size={18} fill="currentColor" />
                             </div>
                             <h3 className="text-sm font-black text-amber-400 uppercase tracking-[0.2em]">Listing Hero Shot (核心主图)</h3>
-                            <div className="h-px bg-amber-500/20 flex-1 ml-2"></div>
+                           <button
+                               onClick={() => updateVisuals({ mainImageSceneMode: !visuals.mainImageSceneMode })}
+                               className={`ml-3 px-3 py-1 rounded-full text-[10px] font-bold border transition-all flex items-center gap-1.5 ${visuals.mainImageSceneMode ? 'bg-amber-500/20 text-amber-400 border-amber-500/50' : 'bg-white/5 text-slate-500 border-white/5 hover:text-white'}`}
+                               title={visuals.mainImageSceneMode ? "已开启场景化主图模式" : "点击开启场景化主图模式 (非白底)"}
+                           >
+                               {visuals.mainImageSceneMode ? <Check size={12} strokeWidth={3} /> : <div className="w-3 h-3 rounded-full border-2 border-slate-600" />}
+                               {visuals.mainImageSceneMode ? 'SCENE MODE ON' : 'STUDIO WHITE BG'}
+                           </button>
+                           <div className="h-px bg-amber-500/20 flex-1 ml-2"></div>
                          </div>
                          <ConceptCard 
                             concept={heroConcept} 
@@ -1585,6 +1810,8 @@ const MainContent = () => {
                             onGlobalResize={handleGlobalResize}
                             onForkConcept={handleForkConcept}
                             onAnalyzeVariantImage={handleAnalyzeVariantImage}
+                            onUpscale={handleUpscale}
+                            onRegenerateCopy={handleRegenerateCopy}
                          />
                          
                          {/* Visual connection to the matrix */}
@@ -1615,11 +1842,22 @@ const MainContent = () => {
                            onGlobalResize={handleGlobalResize}
                            onForkConcept={handleForkConcept}
                            onAnalyzeVariantImage={handleAnalyzeVariantImage}
+                           onUpscale={handleUpscale}
+                           onRegenerateCopy={handleRegenerateCopy}
                         />
                      ))}
                   </div>
                </div>
-            )}
+           )}
+           
+           <div className="mt-8 rounded-3xl glass-panel p-6 lg:p-8 shadow-2xl transition-all duration-500 ease-spring hover:-translate-y-1 hover:shadow-2xl hover:border-white/10">
+               <APlusDesigner 
+                 ref={aplusRef} 
+                 product={{...info, ...visuals}} 
+                 heroConcept={heroConcept} 
+                 onStateChange={setAplusState}
+               />
+           </div>
 
             {/* Strategy Summary Modal */}
             {showManifestoModal && strategyManifesto && (
@@ -1675,9 +1913,21 @@ const MainContent = () => {
                                   市场痛点依据 (PAIN POINT EVIDENCE)
                               </h4>
                           </div>
-                          <p className="text-[14px] text-rose-100/90 leading-[1.8] font-medium opacity-90">
-                              {evidenceFeature.painPointEvidence || "正在分析中..."}
-                          </p>
+                          <div className="space-y-4">
+                              <p className="text-[14px] text-rose-100/90 leading-[1.8] font-medium opacity-90 whitespace-pre-wrap">
+                                  {evidenceEN || "正在分析中..."}
+                              </p>
+                              {evidenceCN && (
+                                  <div className="pt-4 border-t border-rose-500/10">
+                                      <div className="text-[10px] font-black text-rose-300/80 uppercase tracking-[0.16em] mb-2">
+                                          中文翻译
+                                      </div>
+                                      <p className="text-[13px] text-rose-100/70 leading-[1.8] font-medium opacity-90 whitespace-pre-wrap">
+                                          {evidenceCN}
+                                      </p>
+                                  </div>
+                              )}
+                          </div>
                       </div>
 
                       <div className="space-y-4">

@@ -21,6 +21,7 @@ export const INITIAL_PRODUCT_INFO: ProductInfoState = {
     audienceValue: [],
     includeAesthetic: false, 
     audienceAesthetic: '极简现代 (Minimalist)',
+    housingType: '',
 };
 
 export const INITIAL_VISUAL_SETTINGS: VisualSettingsState = {
@@ -40,7 +41,7 @@ export const INITIAL_VISUAL_SETTINGS: VisualSettingsState = {
     fontStyle: 'auto', 
     generateFullStrategy: false,
     lifestylePriorityMode: false, // Default: Disabled
-    globalImageColumnWidth: 320,
+    globalImageColumnWidth: 500,
     variants: [], 
 };
 

@@ -146,7 +146,7 @@ export const VariantManager: React.FC<VariantManagerProps> = ({ variants, onAddV
         onClick={onToggle}
       >
         <div className="flex items-center gap-3">
-            <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shadow-lg transition-all duration-300 bg-indigo-500 text-white ${isCollapsed ? 'opacity-80 scale-90' : 'scale-100'}`}>06</div>
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shadow-lg transition-all duration-300 bg-indigo-500 text-white ${isCollapsed ? 'opacity-80 scale-90' : 'scale-100'}`}>05</div>
             <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
                 <Layers size={16} className="opacity-80" />
                 视觉变体管理 (Visual Variant Center)

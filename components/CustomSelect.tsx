@@ -7,6 +7,7 @@ interface Option {
   value: string;
   label: string;
   description?: string;
+  disabled?: boolean;
 }
 
 interface CustomSelectProps {
@@ -112,7 +113,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({ value, onChange, opt
               e.preventDefault();
               if (highlightedIndex >= 0 && highlightedIndex < options.length) {
                   const option = options[highlightedIndex];
-                  const isDisabled = multiple && max && (value as string[]).length >= max && !isSelected(option.value);
+                  const isDisabled = (multiple && max && (value as string[]).length >= max && !isSelected(option.value)) || option.disabled;
                   if (!isDisabled) {
                       handleSelect(option.value);
                   }
@@ -233,29 +234,30 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({ value, onChange, opt
             <div className="p-1.5 space-y-0.5">
               {options.map((option, index) => {
                  const selected = isSelected(option.value);
-                 const isDisabled = multiple && max && (value as string[]).length >= max && !selected;
+                 const isDisabled = (multiple && max && (value as string[]).length >= max && !selected) || option.disabled;
                  const isHighlighted = index === highlightedIndex;
                  
                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      disabled={isDisabled as boolean}
-                      onClick={() => handleSelect(option.value)}
-                      onMouseEnter={() => setHighlightedIndex(index)}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs transition-colors group text-left
-                        ${selected ? 'bg-indigo-600 text-white' : ''}
-                        ${isDisabled ? 'opacity-50 cursor-not-allowed text-slate-500' : ''}
-                        ${!selected && !isDisabled && isHighlighted ? 'bg-white/10 text-white' : ''}
-                        ${!selected && !isDisabled && !isHighlighted ? 'text-slate-300' : ''}
-                      `}
-                    >
-                      <div className="min-w-0 flex-1 mr-2">
-                        <div className="font-bold truncate">{option.label}</div>
-                        {option.description && <div className={`text-[9px] mt-0.5 truncate ${selected ? 'text-indigo-200' : 'text-slate-500 group-hover:text-slate-400'}`}>{option.description}</div>}
-                      </div>
-                      {selected && <Check size={12} className="shrink-0" />}
-                    </button>
+                  <button
+                    key={option.value}
+                    type="button"
+                    disabled={isDisabled as boolean}
+                    onClick={() => !isDisabled && handleSelect(option.value)}
+                    onMouseEnter={() => setHighlightedIndex(index)}
+                    title={`${option.label}${option.description ? ' - ' + option.description : ''}${option.disabled ? ' (Coming Soon)' : ''}`}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs transition-colors group text-left
+                      ${selected ? 'bg-indigo-600 text-white' : ''}
+                      ${isDisabled ? 'opacity-50 cursor-not-allowed text-slate-500 bg-transparent' : ''}
+                      ${!selected && !isDisabled && isHighlighted ? 'bg-white/10 text-white' : ''}
+                      ${!selected && !isDisabled && !isHighlighted ? 'text-slate-300' : ''}
+                    `}
+                  >
+                    <div className="min-w-0 flex-1 mr-2">
+                      <div className="font-bold truncate group-hover:overflow-visible group-hover:whitespace-normal group-hover:break-words">{option.label}</div>
+                      {option.description && <div className={`text-[9px] mt-0.5 truncate group-hover:overflow-visible group-hover:whitespace-normal group-hover:break-words ${selected ? 'text-indigo-200' : 'text-slate-500 group-hover:text-slate-400'}`}>{option.description}</div>}
+                    </div>
+                    {selected && <Check size={12} className="shrink-0" />}
+                  </button>
                  );
               })}
             </div>

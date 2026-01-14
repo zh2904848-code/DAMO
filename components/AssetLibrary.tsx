@@ -1,7 +1,7 @@
 
 import React, { useState, useRef } from 'react';
 import { LibraryAsset, LayoutTemplate } from '../types';
-import { Image as ImageIcon, Plus, Trash2, Search, X, FolderOpen, UploadCloud, Layout as LayoutIcon, Eye, Download, Grid, Layers } from 'lucide-react';
+import { Image as ImageIcon, Plus, Trash2, Search, X, FolderOpen, UploadCloud, Layout as LayoutIcon, Eye, Download, Grid, Layers, Copy, Check } from 'lucide-react';
 import { COMMON_LAYOUTS, LayoutPreview } from './LayoutPreview';
 
 interface AssetLibraryProps {
@@ -20,6 +20,7 @@ export const AssetLibrary: React.FC<AssetLibraryProps> = ({ assets, onAddAsset, 
   const [isDragging, setIsDragging] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [previewAsset, setPreviewAsset] = useState<LibraryAsset | null>(null);
+  const [copiedAssetId, setCopiedAssetId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const filteredAssets = assets.filter(a => a.name.toLowerCase().includes(searchQuery.toLowerCase()));
@@ -46,6 +47,41 @@ export const AssetLibrary: React.FC<AssetLibraryProps> = ({ assets, onAddAsset, 
     }
   };
 
+  const copyToClipboard = (e: React.MouseEvent, text: string, id: string) => {
+    e.stopPropagation();
+    navigator.clipboard.writeText(text);
+    setCopiedAssetId(id);
+    setTimeout(() => setCopiedAssetId(null), 2000);
+  };
+
+  const copyAssetToClipboard = async (e: React.MouseEvent, asset: LibraryAsset) => {
+    e.stopPropagation();
+    try {
+      // Prefer copying the image binary via Clipboard API
+      if ('clipboard' in navigator && typeof (window as any).ClipboardItem !== 'undefined') {
+        const res = await fetch(asset.url, { cache: 'no-store' });
+        const blob = await res.blob();
+        const ClipboardItemCtor = (window as any).ClipboardItem;
+        const item = new ClipboardItemCtor({ [blob.type]: blob });
+        await navigator.clipboard.write([item]);
+      } else {
+        // Fallback: copy URL
+        await navigator.clipboard.writeText(asset.url);
+      }
+      setCopiedAssetId(asset.id);
+      setTimeout(() => setCopiedAssetId(null), 2000);
+    } catch {
+      // Final fallback to URL on any error
+      try {
+        await navigator.clipboard.writeText(asset.url);
+        setCopiedAssetId(asset.id);
+        setTimeout(() => setCopiedAssetId(null), 2000);
+      } catch {
+        // noop
+      }
+    }
+  };
+
   // Helper to handle main click on card
   const handleCardClick = (asset: LibraryAsset) => {
       if (onSelectAsset) {
@@ -55,8 +91,40 @@ export const AssetLibrary: React.FC<AssetLibraryProps> = ({ assets, onAddAsset, 
       }
   };
 
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    let handled = false;
+
+    if (items && items.length > 0) {
+      Array.from(items).forEach((item) => {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            onAddAsset(file);
+            handled = true;
+          }
+        }
+      });
+    }
+
+    if (!handled && e.clipboardData?.files?.length > 0) {
+      Array.from(e.clipboardData.files).forEach((file) => {
+        if (file.type.startsWith('image/')) {
+          e.preventDefault();
+          onAddAsset(file);
+          handled = true;
+        }
+      });
+    }
+  };
+
   return (
-    <div className={`flex flex-col h-full bg-slate-900 border border-white/10 rounded-2xl overflow-hidden shadow-2xl ${className}`}>
+    <div 
+        className={`flex flex-col h-full bg-slate-900 border border-white/10 rounded-2xl overflow-hidden shadow-2xl outline-none ${className}`}
+        onPaste={handlePaste}
+        tabIndex={0}
+    >
       {/* Header */}
       <div className="p-4 border-b border-white/10 bg-slate-950/50 flex flex-col gap-4 shrink-0">
         <div className="flex items-center justify-between gap-4">
@@ -135,12 +203,21 @@ export const AssetLibrary: React.FC<AssetLibraryProps> = ({ assets, onAddAsset, 
                         >
                             <img src={asset.url} alt={asset.name} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
                             {/* Zoom Hint Overlay */}
-                            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
-                                {onSelectAsset ? (
-                                    <span className="bg-indigo-600/90 text-white text-[10px] font-bold px-3 py-1.5 rounded-full shadow-lg backdrop-blur-sm">选择 (Select)</span>
-                                ) : (
-                                    <div className="bg-black/50 p-2 rounded-full backdrop-blur-sm text-white"><Eye size={16} /></div>
-                                )}
+                            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 gap-3">
+                              {onSelectAsset ? (
+                                  <span className="bg-indigo-600/90 text-white text-[10px] font-bold px-3 py-1.5 rounded-full shadow-lg backdrop-blur-sm">选择 (Select)</span>
+                              ) : (
+                                  <>
+                                      <div className="bg-black/50 p-2 rounded-full backdrop-blur-sm text-white hover:bg-indigo-600 transition-colors shadow-lg" title="Preview"><Eye size={16} /></div>
+                                      <div 
+                                          className="bg-black/50 p-2 rounded-full backdrop-blur-sm text-white hover:bg-emerald-600 transition-colors shadow-lg" 
+                                          title="复制素材"
+                                          onClick={(e) => copyAssetToClipboard(e, asset)}
+                                      >
+                                          {copiedAssetId === asset.id ? <Check size={16} /> : <Copy size={16} />}
+                                      </div>
+                                  </>
+                              )}
                             </div>
                         </div>
 
@@ -156,15 +233,6 @@ export const AssetLibrary: React.FC<AssetLibraryProps> = ({ assets, onAddAsset, 
                             </div>
                             
                             <div className="flex items-center gap-1 shrink-0">
-                                {!onSelectAsset && (
-                                    <button 
-                                        onClick={(e) => { e.stopPropagation(); setPreviewAsset(asset); }}
-                                        className="p-1.5 text-slate-500 hover:text-indigo-400 hover:bg-indigo-500/10 rounded transition-colors"
-                                        title="Preview / Zoom"
-                                    >
-                                        <Eye size={14} />
-                                    </button>
-                                )}
                                 <button 
                                     onClick={(e) => { e.stopPropagation(); onDeleteAsset(asset.id); }}
                                     className="p-1.5 text-slate-500 hover:text-rose-500 hover:bg-rose-500/10 rounded transition-colors"

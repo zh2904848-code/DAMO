@@ -65,3 +65,32 @@ export const AESTHETICS = [
   "现代轻奢 (Modern Glam) - 针对高消费女性/精致主义者",
   "电竞/科技 (Cyber & Gaming) - 针对3C玩家/Z世代"
 ];
+
+export const HOUSING_TYPES = [
+  "郊区独立屋 (Suburban Single-Family) - 对应最大的客户群，空间充裕",
+  "城市大平层/顶层公寓 (Urban Penthouse / Large Flat) - 对应高层豪宅，关注电梯入户尺寸",
+  "开放式Loft (Open-Concept Loft) - 对应工业风/改建仓库，空间巨大无隔断",
+  "度假别墅 (Vacation Villa / Estate) - 对应高端第二居所"
+];
+
+export const CATEGORY_HIERARCHY: Record<string, string[]> = {
+  "家具 (Furniture)": ["客厅: 沙发 / Couch", "客厅: 电视柜 / TV Stand", "客厅: 茶几 / Coffee Table", "卧室: 斗柜 / Chest of Drawers", "卧室: 化妆柜 / Vanity Table", "卧室: 床头柜 / Nightstand", "收纳: 收纳篮 / Storage Baskets"],
+  "家纺与软装 (Home Textiles)": ["室内沙发套 (Indoor Sofa Slipcovers)", "床品 (Bedding)", "地毯 (Rugs)"],
+  "健康与个护 (Health & Personal Care)": ["冷热疗法: 冷敷包 (Cold Packs)", "冷热疗法: 冷热两用包 (Hot & Cold Packs)", "眼部护理: 冰敷眼罩 (Eye Masks)", "护具支持: 护具/护膝 (Braces & Supports)", "睡眠辅助: 睡眠眼罩 (Sleep Masks)"],
+  "玩具与游戏 (Toys & Games)": ["桌面游戏: 棋盘游戏 (Board Games)", "传统游戏: 象棋/国际象棋 (Chess & Traditional Games)", "旅行: 便携棋牌 (Travel Games)"],
+  "宠物用品 (Pet Supplies)": ["出行: 宠物背包 (Pet Carrier)", "出行: 车载垫 (Car Seat Cover)", "喂食: 喂食器 (Pet Feeder)", "家具: 猫爬架 (Cat Tree)"],
+  "庭院与花园 (Patio & Garden)": ["泳池维护: 清洗机 (Pool Cleaner)", "户外家具: 庭院桌椅 (Patio Furniture)", "防护罩: 户外家具罩 (Outdoor Furniture Covers)"],
+  "3C电子 with 科技 (Electronics)": ["智能配件 (Smart Accessories)", "办公电子 (Home Office)"],
+  "箱包 (Luggage & Bags)": ["旅行: 行李箱 (Travel Luggage)", "日常: 双肩包/手袋 (Daily Bags)"]
+};
+
+export const COMMENT_CYCLES: Record<string, string> = {
+  "家具 (Furniture)": "Within 2 years",
+  "家纺与软装 (Home Textiles)": "Within 1 year",
+  "健康与个护 (Health & Personal Care)": "Within 1 year",
+  "玩具与游戏 (Toys & Games)": "Within 1 year",
+  "宠物用品 (Pet Supplies)": "Within 1 year",
+  "庭院与花园 (Patio & Garden)": "Within 2 years",
+  "3C电子 with 科技 (Electronics)": "Within 6 months",
+  "箱包 (Luggage & Bags)": "Within 2 years"
+};
